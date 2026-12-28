@@ -3,23 +3,20 @@ let _DomainDnsObjects =
     | where Notes has "[DomainDnsActivity]"
     | project ObjectGUID = SID, ObjectDN = SAMAccountName
 ;
-union (
-    SecurityEvent
-    | where EventID == 4739
-        or ((ObjectType has "19195a5b-6da0-11d0-afd3-00c04fd930c9" or ObjectName has_any (toscalar(_DomainDnsObjects | summarize make_list(ObjectGUID)))) and not(AccessList has_any ("7688", "7680", "7681")))// EventID == 4662
-    ),(
-    SecurityEvent
-    | where EventData has "domainDNS"
-    | mv-apply Auxiliar = parse_xml(EventData)["EventData"]["Data"] on (
-        extend
-            ObjectGUID = iff(tostring(Auxiliar["@Name"]) == "ObjectGUID", tostring(Auxiliar["#text"]), ""),
-            ObjectDN = iff(tostring(Auxiliar["@Name"]) == "ObjectDN", tostring(Auxiliar["#text"]), "")
-        | summarize
-            take_any(ObjectGUID),
-            take_any(ObjectDN)
-        )
-    | where ObjectGUID has_any (toscalar(_DomainDnsObjects | summarize make_list(ObjectGUID))) or ObjectDN in (toscalar(_DomainDnsObjects | summarize make_list(ObjectDN)))
+SecurityEvent
+| where EventID == 4739
+    or ((ObjectType has "19195a5b-6da0-11d0-afd3-00c04fd930c9" or ObjectName has_any (toscalar(_DomainDnsObjects | summarize make_list(ObjectGUID)))) and not(AccessList has_any ("7688", "7680", "7681")))// EventID == 4662
+    or EventData has "domainDNS"
+| mv-apply Auxiliar = parse_xml(EventData)["EventData"]["Data"] on (
+    extend
+        ObjectGUID = iff(tostring(Auxiliar["@Name"]) == "ObjectGUID", tostring(Auxiliar["#text"]), ""),
+        ObjectDN = iff(tostring(Auxiliar["@Name"]) == "ObjectDN", tostring(Auxiliar["#text"]), "")
+    | summarize
+        take_any(ObjectGUID),
+        take_any(ObjectDN)
     )
+| where not(EventID == 5136)
+    or ObjectGUID has_any (toscalar(_DomainDnsObjects | summarize make_list(ObjectGUID))) or ObjectDN in (toscalar(_DomainDnsObjects | summarize make_list(ObjectDN)))
 | project
     TimeGenerated,
     Computer,
